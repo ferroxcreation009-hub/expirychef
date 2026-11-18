@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ExpiryChef</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <p class="eyebrow">Food expiry tracker</p>
+        <h1>ExpiryChef</h1>
+      </header>
+
+      <main class="content">
+        <section class="panel">
+          <h2>Add food</h2>
+
+          <form id="item-form" novalidate>
+            <div class="field">
+              <label for="item-name">Food name</label>
+              <input id="item-name" name="item-name" type="text" maxlength="60" placeholder="Milk" required />
+            </div>
+
+            <div class="field-row">
+              <div class="field">
+                <label for="expiry-date">Expiry date</label>
+                <input id="expiry-date" name="expiry-date" type="date" required />
+              </div>
+
+              <div class="field">
+                <label>Label</label>
+                <div class="radio-group" role="radiogroup" aria-label="Date label">
+                  <label class="radio-option">
+                    <input type="radio" name="date-type" value="use_by" checked />
+                    <span>Use by</span>
+                  </label>
+                  <label class="radio-option">
+                    <input type="radio" name="date-type" value="best_before" />
+                    <span>Best before</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="quantity">Quantity (optional)</label>
+              <input id="quantity" name="quantity" type="text" maxlength="30" placeholder="1 L" />
+            </div>
+
+            <p id="form-message" class="form-message" aria-live="polite"></p>
+            <button type="submit" class="primary-button">Add item</button>
+          </form>
+        </section>
+
+        <section class="panel">
+          <div class="section-heading">
+            <h2>My food</h2>
+          </div>
+
+          <ul id="item-list" class="item-list" aria-live="polite"></ul>
+        </section>
+      </main>
+
+      <footer class="page-footer">
+        <p>
+          Food safety note: this app is informational only. Always follow package dates and storage instructions.
+          ExpiryChef does not judge whether food is safe to eat.
+        </p>
+      </footer>
+    </div>
+
+    <script src="app.js"></script>
+  </body>
+</html>
