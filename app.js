@@ -5,6 +5,16 @@ const form = document.getElementById('item-form');
 const itemList = document.getElementById('item-list');
 const formMessage = document.getElementById('form-message');
 
+const PANTRY_STAPLES = new Set(['oil', 'salt', 'sugar', 'water', 'ghee', 'butter']);
+
+const recipeButton = document.getElementById('recipe-button');
+const dietFilter = document.getElementById('diet-filter');
+const recipeMessage = document.getElementById('recipe-message');
+const recipeList = document.getElementById('recipe-list');
+
+let recipes = [];
+let recipesLoaded = false;
+
 function readItems() {
   try {
     const saved = localStorage.getItem(STORAGE_KEY);
@@ -181,6 +191,9 @@ function markItemUsed(itemId) {
 
   saveItems(updatedItems);
   renderItems();
+  if (recipesLoaded) {
+    findRecipes();
+  }
 }
 
 function deleteItem(itemId) {
@@ -188,6 +201,9 @@ function deleteItem(itemId) {
   const updatedItems = items.filter((item) => item.id !== itemId);
   saveItems(updatedItems);
   renderItems();
+  if (recipesLoaded) {
+    findRecipes();
+  }
 }
 
 function handleSubmit(event) {
@@ -236,7 +252,263 @@ function handleSubmit(event) {
 
   showFormMessage('Item added successfully.', true);
   renderItems();
+  if (recipesLoaded) {
+    findRecipes();
+  }
+}
+
+function normalizeIngredient(value) {
+  const normalized = String(value).trim().toLowerCase();
+
+  if (normalized.endsWith('ies') && normalized.length > 3) {
+    return `${normalized.slice(0, -3)}y`;
+  }
+
+  if (normalized.endsWith('oes') && normalized.length > 3) {
+    return normalized.slice(0, -2);
+  }
+
+  if (/(ches|shes|sses|xes|zes)$/.test(normalized) && normalized.length > 4) {
+    return normalized.slice(0, -2);
+  }
+
+  if (normalized.endsWith('s') && !normalized.endsWith('ss') && normalized.length > 2) {
+    return normalized.slice(0, -1);
+  }
+
+  return normalized;
+}
+
+function getDietCategory(diet) {
+  const normalized = String(diet).trim().toLowerCase().replace(/[^a-z]+/g, '_');
+
+  if (normalized.includes('egg')) {
+    return 'veg_egg';
+  }
+
+  if (normalized.includes('veg') || normalized.includes('vegetarian')) {
+    return 'veg';
+  }
+
+  return 'non_veg';
+}
+
+async function loadRecipes() {
+  if (recipesLoaded) {
+    findRecipes();
+    return;
+  }
+
+  try {
+    recipeButton.disabled = true;
+    recipeMessage.textContent = 'Loading recipes...';
+
+    const response = await fetch('recipes.json');
+    if (!response.ok) {
+      throw new Error(`Recipe request failed with status ${response.status}`);
+    }
+
+    const loadedRecipes = await response.json();
+    if (!Array.isArray(loadedRecipes)) {
+      throw new Error('recipes.json must contain a list of recipes');
+    }
+
+    recipes = loadedRecipes;
+    recipesLoaded = true;
+    findRecipes();
+  } catch (error) {
+    console.error('Unable to load recipes:', error);
+    recipeMessage.textContent = 'Recipes could not be loaded. Check your connection and try again.';
+  } finally {
+    recipeButton.disabled = false;
+  }
+}
+
+function recipeEmoji(recipe) {
+  const ingredientNames = Array.isArray(recipe.ingredients)
+    ? recipe.ingredients.join(' ')
+    : '';
+  const searchText = `${recipe.name || ''} ${ingredientNames}`.toLowerCase();
+
+  if (/rice/.test(searchText)) return '🍚';
+  if (/egg/.test(searchText)) return '🥚';
+  if (/dal|lentil|soup/.test(searchText)) return '🥣';
+  if (/roti|paratha|chapati|puri|dosa/.test(searchText)) return '🫓';
+  if (/chicken|mutton/.test(searchText)) return '🍗';
+  if (/fish|prawn/.test(searchText)) return '🐟';
+  if (/kheer|halwa|payasam/.test(searchText)) return '🍮';
+  if (/tea|chai|lassi|shake/.test(searchText)) return '🥤';
+  if (/chutney|raita|salad/.test(searchText)) return '🥗';
+
+  return '🍛';
+}
+
+function findRecipes() {
+  const activeItems = sortItems(readItems().filter((item) => {
+    return item.status === 'active' && getDaysRemaining(item.expiryDate) >= 0;
+  }));
+
+  if (activeItems.length === 0) {
+    recipeMessage.textContent = 'Add a non-expired food item to find recipes.';
+    recipeList.innerHTML = '';
+    return;
+  }
+
+  const diet = dietFilter.value;
+  const pantryNames = new Map();
+
+  activeItems.forEach((item) => {
+    const name = normalizeIngredient(item.name);
+    if (name && !PANTRY_STAPLES.has(name)) {
+      pantryNames.set(name, getDaysRemaining(item.expiryDate));
+    }
+  });
+
+  const matches = [];
+
+  recipes.forEach((recipe) => {
+    const recipeDiet = getDietCategory(recipe.diet);
+
+    if (diet === 'veg' && recipeDiet !== 'veg') {
+      return;
+    }
+
+    if (diet === 'veg_egg' && recipeDiet === 'non_veg') {
+      return;
+    }
+
+    const ingredientNames = Array.isArray(recipe.ingredients)
+      ? recipe.ingredients.map(normalizeIngredient)
+      : [];
+
+    const relevantIngredients = ingredientNames.filter((ingredientName) => {
+      return ingredientName && !PANTRY_STAPLES.has(ingredientName);
+    });
+
+    const missing = [];
+    const matchedItems = [];
+
+    relevantIngredients.forEach((ingredientName) => {
+      if (pantryNames.has(ingredientName)) {
+        matchedItems.push(ingredientName);
+      } else {
+        missing.push(ingredientName);
+      }
+    });
+
+    if (matchedItems.length > 0) {
+      const soonExpiringCount = matchedItems.filter((ingredientName) => {
+        return pantryNames.get(ingredientName) <= 5;
+      }).length;
+
+      matches.push({
+        recipe,
+        missing,
+        matchedItems,
+        soonExpiringCount,
+        matchRatio: matchedItems.length / relevantIngredients.length,
+        matchCount: matchedItems.length
+      });
+    }
+  });
+
+  matches.sort((first, second) => {
+    if (first.soonExpiringCount !== second.soonExpiringCount) {
+      return second.soonExpiringCount - first.soonExpiringCount;
+    }
+
+    if (first.matchRatio !== second.matchRatio) {
+      return second.matchRatio - first.matchRatio;
+    }
+
+    if (first.missing.length !== second.missing.length) {
+      return first.missing.length - second.missing.length;
+    }
+
+    return String(first.recipe.name).localeCompare(String(second.recipe.name));
+  });
+
+  renderRecipes(matches);
+}
+
+function renderRecipes(matches) {
+  recipeList.innerHTML = '';
+
+  if (matches.length === 0) {
+    recipeMessage.textContent = 'No matching recipes found.';
+    return;
+  }
+
+  recipeMessage.textContent = 'Top 10 matches.';
+
+  matches.slice(0, 10).forEach((match) => {
+    const recipe = match.recipe;
+    const card = document.createElement('article');
+    card.className = 'recipe-card';
+
+    const header = document.createElement('div');
+    header.className = 'recipe-header';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'recipe-title-wrap';
+
+    const emoji = document.createElement('span');
+    emoji.className = 'recipe-emoji';
+    emoji.setAttribute('aria-hidden', 'true');
+    emoji.textContent = recipeEmoji(recipe);
+
+    const title = document.createElement('h3');
+    title.textContent = recipe.name;
+
+    titleWrap.append(emoji, title);
+
+    const time = document.createElement('span');
+    time.className = 'recipe-time';
+    time.textContent = `${recipe.time_mins} min`;
+
+    header.append(titleWrap, time);
+
+    const diet = document.createElement('p');
+    diet.className = 'recipe-diet';
+    diet.textContent = String(recipe.diet).replace(/_/g, ' ');
+
+    const matchedTitle = document.createElement('p');
+    matchedTitle.className = 'missing-title';
+    matchedTitle.textContent = `You have: ${match.matchedItems.join(', ')}`;
+
+    const missingTitle = document.createElement('p');
+    missingTitle.className = 'missing-title';
+
+    if (match.missing.length === 0) {
+      missingTitle.textContent = 'You have all the ingredients.';
+    } else {
+      missingTitle.textContent = `Missing: ${match.missing.join(', ')}`;
+    }
+
+    card.append(header, diet, matchedTitle, missingTitle);
+
+    if (Array.isArray(recipe.steps) && recipe.steps.length > 0) {
+      const steps = document.createElement('ol');
+      steps.className = 'recipe-steps';
+
+      recipe.steps.forEach((step) => {
+        const listItem = document.createElement('li');
+        listItem.textContent = step;
+        steps.appendChild(listItem);
+      });
+
+      card.appendChild(steps);
+    }
+
+    recipeList.appendChild(card);
+  });
 }
 
 form.addEventListener('submit', handleSubmit);
 renderItems();
+recipeButton.addEventListener('click', loadRecipes);
+dietFilter.addEventListener('change', () => {
+  if (recipesLoaded) {
+    findRecipes();
+  }
+});

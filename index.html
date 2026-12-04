@@ -61,6 +61,30 @@
 
           <ul id="item-list" class="item-list" aria-live="polite"></ul>
         </section>
+
+        <section class="panel recipe-panel">
+          <div class="section-heading recipe-heading">
+            <div>
+              <p class="eyebrow">Use food before it expires</p>
+              <h2>What can I cook?</h2>
+            </div>
+
+            <label class="diet-filter" for="diet-filter">
+              <span>Diet</span>
+              <select id="diet-filter">
+                <option value="all">All</option>
+                <option value="veg">Veg</option>
+                <option value="veg_egg">Veg + egg</option>
+              </select>
+            </label>
+          </div>
+
+          <button id="recipe-button" type="button" class="primary-button recipe-button">
+            Find recipes
+          </button>
+          <p id="recipe-message" class="recipe-message" aria-live="polite"></p>
+          <div id="recipe-list" class="recipe-list" aria-live="polite"></div>
+        </section>
       </main>
 
       <footer class="page-footer">
