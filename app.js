@@ -324,25 +324,6 @@ async function loadRecipes() {
   }
 }
 
-function recipeEmoji(recipe) {
-  const ingredientNames = Array.isArray(recipe.ingredients)
-    ? recipe.ingredients.join(' ')
-    : '';
-  const searchText = `${recipe.name || ''} ${ingredientNames}`.toLowerCase();
-
-  if (/rice/.test(searchText)) return '🍚';
-  if (/egg/.test(searchText)) return '🥚';
-  if (/dal|lentil|soup/.test(searchText)) return '🥣';
-  if (/roti|paratha|chapati|puri|dosa/.test(searchText)) return '🫓';
-  if (/chicken|mutton/.test(searchText)) return '🍗';
-  if (/fish|prawn/.test(searchText)) return '🐟';
-  if (/kheer|halwa|payasam/.test(searchText)) return '🍮';
-  if (/tea|chai|lassi|shake/.test(searchText)) return '🥤';
-  if (/chutney|raita|salad/.test(searchText)) return '🥗';
-
-  return '🍛';
-}
-
 function findRecipes() {
   const activeItems = sortItems(readItems().filter((item) => {
     return item.status === 'active' && getDaysRemaining(item.expiryDate) >= 0;
@@ -381,14 +362,14 @@ function findRecipes() {
       ? recipe.ingredients.map(normalizeIngredient)
       : [];
 
-    const relevantIngredients = ingredientNames.filter((ingredientName) => {
-      return ingredientName && !PANTRY_STAPLES.has(ingredientName);
-    });
-
     const missing = [];
     const matchedItems = [];
 
-    relevantIngredients.forEach((ingredientName) => {
+    ingredientNames.forEach((ingredientName) => {
+      if (!ingredientName || PANTRY_STAPLES.has(ingredientName)) {
+        return;
+      }
+
       if (pantryNames.has(ingredientName)) {
         matchedItems.push(ingredientName);
       } else {
@@ -397,32 +378,26 @@ function findRecipes() {
     });
 
     if (matchedItems.length > 0) {
-      const soonExpiringCount = matchedItems.filter((ingredientName) => {
-        return pantryNames.get(ingredientName) <= 5;
-      }).length;
+      const earliestDays = matchedItems.reduce((soonest, ingredientName) => {
+        return Math.min(soonest, pantryNames.get(ingredientName));
+      }, Infinity);
 
       matches.push({
         recipe,
         missing,
-        matchedItems,
-        soonExpiringCount,
-        matchRatio: matchedItems.length / relevantIngredients.length,
-        matchCount: matchedItems.length
+        matchCount: matchedItems.length,
+        earliestDays
       });
     }
   });
 
   matches.sort((first, second) => {
-    if (first.soonExpiringCount !== second.soonExpiringCount) {
-      return second.soonExpiringCount - first.soonExpiringCount;
+    if (first.earliestDays !== second.earliestDays) {
+      return first.earliestDays - second.earliestDays;
     }
 
-    if (first.matchRatio !== second.matchRatio) {
-      return second.matchRatio - first.matchRatio;
-    }
-
-    if (first.missing.length !== second.missing.length) {
-      return first.missing.length - second.missing.length;
+    if (first.matchCount !== second.matchCount) {
+      return second.matchCount - first.matchCount;
     }
 
     return String(first.recipe.name).localeCompare(String(second.recipe.name));
@@ -439,9 +414,9 @@ function renderRecipes(matches) {
     return;
   }
 
-  recipeMessage.textContent = 'Top 10 matches.';
+  recipeMessage.textContent = `${matches.length} recipe${matches.length === 1 ? '' : 's'} found.`;
 
-  matches.slice(0, 10).forEach((match) => {
+  matches.forEach((match) => {
     const recipe = match.recipe;
     const card = document.createElement('article');
     card.className = 'recipe-card';
@@ -449,32 +424,18 @@ function renderRecipes(matches) {
     const header = document.createElement('div');
     header.className = 'recipe-header';
 
-    const titleWrap = document.createElement('div');
-    titleWrap.className = 'recipe-title-wrap';
-
-    const emoji = document.createElement('span');
-    emoji.className = 'recipe-emoji';
-    emoji.setAttribute('aria-hidden', 'true');
-    emoji.textContent = recipeEmoji(recipe);
-
     const title = document.createElement('h3');
     title.textContent = recipe.name;
-
-    titleWrap.append(emoji, title);
 
     const time = document.createElement('span');
     time.className = 'recipe-time';
     time.textContent = `${recipe.time_mins} min`;
 
-    header.append(titleWrap, time);
+    header.append(title, time);
 
     const diet = document.createElement('p');
     diet.className = 'recipe-diet';
     diet.textContent = String(recipe.diet).replace(/_/g, ' ');
-
-    const matchedTitle = document.createElement('p');
-    matchedTitle.className = 'missing-title';
-    matchedTitle.textContent = `You have: ${match.matchedItems.join(', ')}`;
 
     const missingTitle = document.createElement('p');
     missingTitle.className = 'missing-title';
@@ -485,7 +446,7 @@ function renderRecipes(matches) {
       missingTitle.textContent = `Missing: ${match.missing.join(', ')}`;
     }
 
-    card.append(header, diet, matchedTitle, missingTitle);
+    card.append(header, diet, missingTitle);
 
     if (Array.isArray(recipe.steps) && recipe.steps.length > 0) {
       const steps = document.createElement('ol');
